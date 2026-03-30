@@ -1,0 +1,93 @@
+{{- if .Values.vllm.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: vllm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm
+    spec:
+      {{- include "gruve.nodeSelector" . | nindent 6 }}
+      {{- if .Values.vllm.gpu.enabled }}
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      {{- end }}
+      containers:
+        - name: vllm
+          image: "{{ .Values.vllm.image.repository }}:{{ .Values.vllm.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          args:
+            - "--model={{ .Values.vllm.model }}"
+            - "--device={{ .Values.vllm.device }}"
+            - "--dtype={{ .Values.vllm.dtype }}"
+            - "--max-model-len={{ .Values.vllm.maxModelLen }}"
+            - "--load-format={{ .Values.vllm.loadFormat }}"
+            - "--port={{ .Values.vllm.port }}"
+            - "--served-model-name=aci-llm"
+            - "--trust-remote-code"
+          ports:
+            - containerPort: {{ .Values.vllm.port }}
+          env:
+            - name: HF_HOME
+              value: /models/hf-cache
+            - name: TRANSFORMERS_CACHE
+              value: /models/hf-cache
+            - name: HF_HUB_DISABLE_TELEMETRY
+            - name: VLLM_LOGGING_LEVEL
+              value: "1"
+              value: "DEBUG"
+            - name: VLLM_CPU_ONLY
+          resources:
+            requests:
+              cpu: {{ .Values.vllm.resources.requests.cpu }}
+              memory: {{ .Values.vllm.resources.requests.memory }}
+              {{- if .Values.vllm.gpu.enabled }}
+              {{ .Values.vllm.gpu.resource }}: {{ .Values.vllm.gpu.count | quote }}
+              {{- end }}
+            limits:
+              cpu: {{ .Values.vllm.resources.limits.cpu }}
+              memory: {{ .Values.vllm.resources.limits.memory }}
+              {{- if .Values.vllm.gpu.enabled }}
+              {{ .Values.vllm.gpu.resource }}: {{ .Values.vllm.gpu.count | quote }}
+              {{- end }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+          readinessProbe:
+            httpGet: { path: /health, port: {{ .Values.vllm.port }} }
+            initialDelaySeconds: 180
+            periodSeconds: 20
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /health, port: {{ .Values.vllm.port }} }
+            initialDelaySeconds: 300
+            periodSeconds: 30
+            failureThreshold: 5
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: vllm-models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+  namespace: {{ .Values.global.namespace }}
+spec:
+  selector:
+    app: vllm
+  ports:
+    - port: {{ .Values.vllm.port }}
+      targetPort: {{ .Values.vllm.port }}
+{{- end }}

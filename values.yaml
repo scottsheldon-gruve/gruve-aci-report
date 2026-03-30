@@ -1,0 +1,136 @@
+global:
+  namespace: gruve-aci-report
+  imagePullPolicy: IfNotPresent
+  storageClass: "ontap-nfs"
+  ingressDomain: "apps.oslab.oslab"
+
+nodeSelector:
+  node-role.kubernetes.io/worker: ""
+
+tolerations: []
+
+frontend:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: nginxinc/nginx-unprivileged
+    tag: "alpine"
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "64Mi"
+    limits:
+      cpu: "200m"
+      memory: "128Mi"
+  route:
+    enabled: true
+    tls: true
+
+backend:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: tiangolo/uvicorn-gunicorn-fastapi
+    tag: "python3.11-slim"
+  port: 8000
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+    limits:
+      cpu: "2000m"
+      memory: "2Gi"
+  env:
+    LOG_LEVEL: "info"
+    CHROMA_HOST: "chromadb"
+    CHROMA_PORT: "8001"
+    EMBEDDING_HOST: "embedding"
+    EMBEDDING_PORT: "8002"
+    VLLM_HOST: "vllm"
+    VLLM_PORT: "8080"
+    VLLM_MODEL: "mistralai/Mistral-7B-Instruct-v0.3"
+    MAX_TOKENS: "4096"
+    RAG_TOP_K: "5"
+
+embedding:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: python
+    tag: "3.11-slim"
+  port: 8002
+  model: "sentence-transformers/all-MiniLM-L6-v2"
+  resources:
+    requests:
+      cpu: "1000m"
+      memory: "1Gi"
+    limits:
+      cpu: "4000m"
+      memory: "4Gi"
+  persistence:
+    size: "2Gi"
+
+chromadb:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: chromadb/chroma
+    tag: "0.4.24"
+  port: 8001
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+  persistence:
+    size: "10Gi"
+
+vllm:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: vllm/vllm-openai
+    tag: "latest"
+  port: 8080
+  gpu:
+    enabled: false
+    count: 0
+    resource: "nvidia.com/gpu"
+  device: "cpu"
+  dtype: "float32"
+  maxModelLen: 8192
+  model: "mistralai/Mistral-7B-Instruct-v0.3"
+  loadFormat: "safetensors"
+  resources:
+    requests:
+      cpu: "8000m"
+      memory: "12Gi"
+    limits:
+      cpu: "16000m"
+      memory: "20Gi"
+  persistence:
+    size: "20Gi"
+
+ingestion:
+  enabled: false
+  image:
+    repository: python
+    tag: "3.11-slim"
+  resources:
+    requests:
+      cpu: "2000m"
+      memory: "2Gi"
+    limits:
+      cpu: "4000m"
+      memory: "4Gi"
+  docStore:
+    size: "5Gi"
+  sourcePath: "/docs"
+
+secrets:
+  anthropicApiKey: ""
+
+networkPolicy:
+  enabled: false

@@ -1,0 +1,59 @@
+{{- if .Values.embedding.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embedding
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: embedding
+spec:
+  replicas: {{ .Values.embedding.replicaCount }}
+  selector:
+    matchLabels:
+      app: embedding
+  template:
+    metadata:
+      labels:
+        app: embedding
+    spec:
+      {{- include "gruve.nodeSelector" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: embedding
+          image: "{{ .Values.embedding.image.repository }}:{{ .Values.embedding.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: {{ .Values.embedding.port }}
+          env:
+            - name: MODEL_NAME
+              value: {{ .Values.embedding.model | quote }}
+            - name: HF_HOME
+              value: /models/cache
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources: {{- toYaml .Values.embedding.resources | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: embedding-models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embedding
+  namespace: {{ .Values.global.namespace }}
+spec:
+  selector:
+    app: embedding
+  ports:
+    - port: {{ .Values.embedding.port }}
+      targetPort: {{ .Values.embedding.port }}
+{{- end }}

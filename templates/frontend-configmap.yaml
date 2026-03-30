@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-html
+  namespace: {{ .Values.global.namespace }}
+data:
+  index.html: |
+    <!-- Gruve ACI Report App — replace this placeholder with the full app HTML -->
+    <!DOCTYPE html><html><head><title>Gruve ACI Report</title></head>
+    <body><h1>Gruve ACI Report Generator</h1>
+    <p>ConfigMap placeholder — copy the full app HTML here before deploying.</p>
+    </body></html>
+  nginx.conf: |
+    worker_processes auto;
+    events { worker_connections 1024; }
+    http {
+      include /etc/nginx/mime.types;
+      server {
+        listen 8080;
+        root /usr/share/nginx/html;
+        index index.html;
+        location / { try_files $uri $uri/ /index.html; }
+        location /api/ {
+          proxy_pass http://backend:{{ .Values.backend.port }}/;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_read_timeout 300s;
+        }
+      }
+    }
